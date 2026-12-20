@@ -1,0 +1,109 @@
+{
+  "meta": {
+    "city": "SG",
+    "version": "2026-12",
+    "dt_hubs": ["DT17", "NS26", "EW14", "EW13", "NS25", "EW12", "CE1", "DT14"]
+  },
+  "rail": [
+    {
+      "id": "DT17",
+      "n": "Downtown",
+      "lat": 1.27944,
+      "lon": 103.85284,
+      "dt": 1,
+      "ex": "Exit A: Marina Blvd",
+      "next": { "DT16": 90, "DT18": 110 }
+    },
+    {
+      "id": "NS26",
+      "n": "Raffles Place",
+      "lat": 1.28393,
+      "lon": 103.85146,
+      "dt": 1,
+      "ex": "Exit H: Boat Quay",
+      "next": { "NS25": 95, "EW14": 80 }
+    },
+    {
+      "id": "EW13",
+      "n": "City Hall",
+      "lat": 1.29299,
+      "lon": 103.85258,
+      "dt": 1,
+      "ex": "Exit B: St Andrew's Rd",
+      "next": { "EW12": 115, "NS26": 95 }
+    },
+    {
+      "id": "EW12",
+      "n": "Bugis",
+      "lat": 1.30046,
+      "lon": 103.85609,
+      "dt": 1,
+      "ex": "Exit C: Bugis Junction",
+      "next": { "DT14": 120, "EW13": 115, "EW11": 105 }
+    },
+    {
+      "id": "CE1",
+      "n": "Bayfront",
+      "lat": 1.28187,
+      "lon": 103.85908,
+      "dt": 1,
+      "ex": "Exit B: Gardens by the Bay",
+      "next": { "DT17": 100, "CE2": 110 }
+    },
+    {
+      "id": "EW11",
+      "n": "Lavender",
+      "lat": 1.30738,
+      "lon": 103.86277,
+      "dt": 0,
+      "ex": "Exit A: ICA Building",
+      "next": { "EW12": 105, "EW10": 120 }
+    },
+    {
+      "id": "DT12",
+      "n": "Little India",
+      "lat": 1.30680,
+      "lon": 103.84918,
+      "dt": 0,
+      "ex": "Exit E: Tekka Centre",
+      "next": { "DT13": 95, "DT11": 110 }
+    }
+  ],
+  "bus": [
+    {
+      "id": "07529",
+      "n": "Opp Bugis",
+      "lat": 1.30012,
+      "lon": 103.85540,
+      "svc": ["196", "7", "32", "61"]
+    },
+    {
+      "id": "03519",
+      "n": "Opp Tower",
+      "lat": 1.27885,
+      "lon": 103.85190,
+      "svc": ["97", "106", "133"]
+    },
+    {
+      "id": "03391",
+      "n": "Marina Bay Sands",
+      "lat": 1.28340,
+      "lon": 103.85910,
+      "svc": ["97", "106", "502"]
+    },
+    {
+      "id": "01319",
+      "n": "Lavender Stn Exit B",
+      "lat": 1.30770,
+      "lon": 103.86320,
+      "svc": ["13", "67", "145"]
+    },
+    {
+      "id": "40019",
+      "n": "Little India Stn",
+      "lat": 1.30650,
+      "lon": 103.84960,
+      "svc": ["48", "56", "57", "131"]
+    }
+  ]
+}

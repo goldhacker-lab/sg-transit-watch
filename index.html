@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SG Transit Watch V4 — Haversine GPS</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --card: #151b26;
+    --card-hi: #1d2738;
+    --text: #f3f6fc;
+    --muted: #8b9bb4;
+    --blue: #3b82f6;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+  body {
+    background: #06080c;
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 18px;
+  }
+
+  .header { text-align: center; }
+  .header h1 { font-size: 1.2rem; font-weight: 700; }
+  .header p { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+
+  .watch-body {
+    width: 286px;
+    height: 342px;
+    background: linear-gradient(145deg, #252b37, #11141a);
+    border-radius: 54px;
+    padding: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.75), inset 0 1px 2px rgba(255,255,255,0.18);
+    position: relative;
+  }
+  .watch-body::after {
+    content: "";
+    position: absolute;
+    right: -7px;
+    top: 96px;
+    width: 7px;
+    height: 48px;
+    background: #2f3747;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .screen {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    border-radius: 40px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(255,255,255,0.06);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    transition: filter 0.25s ease;
+  }
+  .screen:active { cursor: grabbing; }
+  .screen.low-power { filter: brightness(0.55); }
+
+  @keyframes buzz {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+  .watch-body.buzzing { animation: buzz 0.14s linear 4; }
+
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 18px 4px;
+    font-size: 0.66rem;
+    color: var(--muted);
+    font-weight: 700;
+    z-index: 5;
+  }
+  .badges { display: flex; gap: 5px; align-items: center; }
+  .pill { padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,0.08); color: var(--muted); }
+  .pill.ok { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+  .pill.warn { background: rgba(239,68,68,0.22); color: #fca5a5; }
+  .pill.cache { background: rgba(59,130,246,0.2); color: #93c5fd; }
+
+  .slides {
+    flex: 1;
+    display: flex;
+    width: 400%;
+    transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+  .slide {
+    width: 25%;
+    height: 100%;
+    padding: 6px 16px 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .home-center { text-align: center; margin-top: 20px; }
+  .clock { font-size: 3.1rem; font-weight: 700; letter-spacing: -1px; line-height: 1; }
+  .date { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+  .city-tag {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #93c5fd;
+    background: rgba(59,130,246,0.14);
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+  .weather-chip {
+    background: rgba(59,130,246,0.16);
+    border: 1px solid rgba(59,130,246,0.35);
+    color: #dbeafe;
+    border-radius: 16px;
+    padding: 10px 12px;
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .weather-chip.rain {
+    background: rgba(245,158,11,0.2);
+    border-color: rgba(245,158,11,0.6);
+    color: #fef3c7;
+  }
+
+  .card-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); text-align: center; margin-bottom: 4px; }
+  .hub-list { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
+  .hub-btn {
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 14px;
+    padding: 9px 11px;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .hub-btn:hover { background: var(--card-hi); }
+  .hub-btn.merged { background: rgba(59,130,246,0.18); border-color: rgba(59,130,246,0.5); }
+  .hub-name { font-size: 0.8rem; font-weight: 600; }
+  .hub-sub { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+  .hub-arrow { color: var(--muted); }
+
+  .leg-pills { display: flex; gap: 4px; justify-content: center; margin-bottom: 4px; }
+  .leg-pill { font-size: 0.62rem; padding: 2px 7px; border-radius: 8px; background: var(--card); color: var(--muted); font-weight: 700; }
+  .leg-pill.active { background: var(--blue); color: #fff; }
+  .leg-pill.done { background: rgba(16,185,129,0.25); color: #6ee7b7; }
+
+  .nav-main {
+    flex: 1;
+    background: var(--card);
+    border-radius: 18px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .nav-icon { font-size: 2.1rem; line-height: 1; }
+  .nav-cue { font-size: 0.94rem; font-weight: 700; }
+  .nav-street { font-size: 0.75rem; color: #93c5fd; }
+  .nav-dist { font-size: 0.86rem; font-weight: 700; color: var(--green); }
+  .nav-mode-badge { font-size: 0.62rem; padding: 2px 6px; border-radius: 6px; background: rgba(245,158,11,0.2); color: #fcd34d; display: none; }
+  .nav-mode-badge.show { display: inline-block; }
+
+  .nav-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; }
+  .mini-btn { flex: 1; background: var(--blue); color: #fff; border: none; border-radius: 10px; padding: 7px; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+  .cancel-btn { background: rgba(239,68,68,0.2); color: #fca5a5; border: none; border-radius: 10px; padding: 7px 10px; font-weight: 700; font-size: 0.72rem; cursor: pointer; }
+
+  .alert-banner { border-radius: 16px; padding: 13px 10px; text-align: center; font-weight: 800; letter-spacing: 0.4px; font-size: 0.88rem; background: var(--card); color: var(--muted); margin-top: 6px; }
+  .alert-banner.stage1 { background: rgba(245,158,11,0.25); border: 2px solid var(--amber); color: #fef3c7; }
+  @keyframes pulseGreen {
+    0%, 100% { background: rgba(16,185,129,0.32); border-color: var(--green); }
+    50% { background: rgba(245,158,11,0.38); border-color: var(--amber); }
+  }
+  .alert-banner.stage2 { border: 2px solid var(--green); color: #ecfdf5; animation: pulseGreen 0.8s infinite; }
+  .alert-details { text-align: center; }
+  .alert-stop { font-size: 1rem; font-weight: 700; }
+  .alert-meta { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+  .alert-exit { display: inline-block; margin-top: 8px; font-size: 0.7rem; padding: 3px 8px; border-radius: 8px; background: rgba(59,130,246,0.2); color: #bfdbfe; }
+  .stop-btn { width: 100%; background: var(--blue); color: #fff; border: none; border-radius: 14px; padding: 10px; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
+
+  .dots { position: absolute; bottom: 9px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.25); cursor: pointer; border: none; }
+  .dot.active { background: #fff; transform: scale(1.25); }
+
+  .controls {
+    background: #121722;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 12px 14px;
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 0.8rem;
+  }
+  .ctrl-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+  .ctrl-btn { background: #1e2636; color: var(--text); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 6px 8px; font-size: 0.74rem; cursor: pointer; }
+  .ctrl-btn:hover { background: #29344a; }
+  .ctrl-btn.primary { background: var(--blue); border-color: var(--blue); font-weight: 600; }
+  label.toggle { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .log { font-size: 0.7rem; color: #93c5fd; background: #0a0d14; padding: 7px 10px; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, monospace; word-break: break-all; }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>SG Transit Watch V4 — Haversine GPS</h1>
+    <p>Auto-computes nearest Bus, MRT &amp; Downtown Hub from <code>sg_stops.json</code></p>
+  </div>
+
+  <div class="watch-body" id="watchBody">
+    <div class="screen" id="screen">
+      <div class="status-bar">
+        <div class="badges">
+          <span class="pill ok" id="pill4g">4G</span>
+          <span class="pill ok" id="pillGps">GPS</span>
+          <span class="pill cache" id="pillCache">JSON</span>
+        </div>
+        <span>🔋 78%</span>
+      </div>
+
+      <div class="slides" id="slides">
+        <!-- Screen 0: Home -->
+        <div class="slide">
+          <div class="home-center">
+            <div class="clock" id="clock">21:30</div>
+            <div class="date" id="date">Sun, 20 Dec</div>
+            <div class="city-tag" id="cityTag">Singapore · Loading…</div>
+          </div>
+          <div class="weather-chip rain" id="weatherChip">🌧️ 29°C · Rain in 20m</div>
+        </div>
+
+        <!-- Screen 1: Nearby Hubs -->
+        <div class="slide">
+          <div class="card-title">Nearest Transit (Haversine)</div>
+          <div class="hub-list" id="hubList"></div>
+        </div>
+
+        <!-- Screen 2: Navigation Legs -->
+        <div class="slide">
+          <div class="leg-pills" id="legPills">
+            <span class="leg-pill active">WALK</span>
+            <span class="leg-pill">BUS</span>
+            <span class="leg-pill">MRT</span>
+          </div>
+          <div class="nav-main">
+            <div class="nav-mode-badge" id="mrtFallbackBadge">⏱️ UNDERGROUND · TIMER MODE</div>
+            <div class="nav-icon" id="navIcon">↰</div>
+            <div class="nav-cue" id="navCue">Turn left</div>
+            <div class="nav-street" id="navStreet">North Bridge Rd</div>
+            <div class="nav-dist" id="navDist">120 m · 2 min</div>
+          </div>
+          <div class="nav-footer">
+            <button class="mini-btn" onclick="nextLeg()">Next Leg ▸</button>
+            <button class="cancel-btn" onclick="goToSlide(1)">✕</button>
+          </div>
+        </div>
+
+        <!-- Screen 3: Pre-Stop Alert -->
+        <div class="slide">
+          <div class="alert-banner" id="alertBanner">ALERT STANDBY</div>
+          <div class="alert-details">
+            <div class="alert-stop" id="alertStop">Downtown (DT17)</div>
+            <div class="alert-meta" id="alertMeta">Monitoring route…</div>
+            <div class="alert-exit" id="alertExit">Exit A: Marina Blvd</div>
+          </div>
+          <button class="stop-btn" onclick="clearAlert()">TAP TO STOP</button>
+        </div>
+      </div>
+
+      <div class="dots" id="dots">
+        <button class="dot active" onclick="goToSlide(0)"></button>
+        <button class="dot" onclick="goToSlide(1)"></button>
+        <button class="dot" onclick="goToSlide(2)"></button>
+        <button class="dot" onclick="goToSlide(3)"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-row">
+      <span><strong>Simulate GPS:</strong></span>
+      <div>
+        <button class="ctrl-btn" onclick="setGps(1.3008, 103.8565, 'Bugis')">Bugis</button>
+        <button class="ctrl-btn" onclick="setGps(1.2793, 103.8527, 'Downtown Core')">Downtown</button>
+        <button class="ctrl-btn" onclick="setGps(1.2842, 103.8518, 'Raffles Place')">Raffles</button>
+        <button class="ctrl-btn primary" onclick="useDeviceGps()">📍 My GPS</button>
+      </div>
+    </div>
+
+    <div class="ctrl-row">
+      <label class="toggle">
+        <input type="checkbox" id="ugToggle" onchange="toggleUnderground()" />
+        <span>Underground MRT (no GPS)</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="lowPowerToggle" onchange="toggleLowPower()" />
+        <span>Low-Power Mode</span>
+      </label>
+    </div>
+
+    <div class="ctrl-row">
+      <button class="ctrl-btn" onclick="setWeather('clear')">☀️ Clear</button>
+      <button class="ctrl-btn" onclick="setWeather('rain')">🌧️ Rain 20m</button>
+      <button class="ctrl-btn primary" onclick="startRideSim()">▶ Auto-Run Alert</button>
+      <button class="ctrl-btn" onclick="triggerStage(1)">Stage 1</button>
+      <button class="ctrl-btn" onclick="triggerStage(2)">Stage 2</button>
+    </div>
+
+    <div class="log" id="sysLog">SYS: Loading sg_stops.json…</div>
+  </div>
+
+<script>
+  let sgData = null;
+  let userLat = 1.3008;
+  let userLon = 103.8565;
+  let currentSlide = 0;
+  let currentLeg = 0;
+  let rideTimer = null;
+  let activeStop = { name: "Downtown (DT17)", ex: "Exit A: Marina Blvd" };
+
+  const slidesEl = document.getElementById("slides");
+  const screenEl = document.getElementById("screen");
+  const watchBody = document.getElementById("watchBody");
+  const dots = document.querySelectorAll(".dot");
+  const sysLog = document.getElementById("sysLog");
+
+  const routeLegs = [
+    { pill: "WALK", icon: "↰", cue: "Turn left", street: "North Bridge Rd", dist: "120 m · 2 min" },
+    { pill: "BUS",  icon: "🚌", cue: "Board Bus 196", street: "Stop 07529 · ETA 4m", dist: "3 stops · 6 min" },
+    { pill: "MRT",  icon: "🚆", cue: "Downtown Line", street: "To Downtown DT17", dist: "2 stops · 4 min" }
+  ];
+
+  // Haversine formula: returns distance in metres
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function formatDist(m) {
+    return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m} m`;
+  }
+
+  function walkMin(m) {
+    return Math.max(1, Math.round(m / 80)); // ~80 m/min walking pace
+  }
+
+  function setGps(lat, lon, label) {
+    userLat = lat;
+    userLon = lon;
+    renderHubs();
+    goToSlide(1);
+    sysLog.textContent = `GPS: ${label} (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+  }
+
+  function useDeviceGps() {
+    if (!navigator.geolocation) {
+      sysLog.textContent = "GPS: Geolocation not supported in this browser.";
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => setGps(pos.coords.latitude, pos.coords.longitude, "Live Device"),
+      err => { sysLog.textContent = `GPS ERR: ${err.message}`; }
+    );
+  }
+
+  async function initData() {
+    try {
+      const res = await fetch("./sg_stops.json");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      sgData = await res.json();
+      document.getElementById("cityTag").textContent = `${sgData.meta.city} · v${sgData.meta.version}`;
+      document.getElementById("pillCache").className = "pill ok";
+      sysLog.textContent = `JSON OK: ${sgData.rail.length} rail, ${sgData.bus.length} bus stops | GPS Ready`;
+      renderHubs();
+    } catch (err) {
+      document.getElementById("pillCache").className = "pill warn";
+      document.getElementById("cityTag").textContent = "Run via Local Server";
+      sysLog.textContent = `ERR: ${err.message} (use VS Code Live Server or python -m http.server)`;
+    }
+  }
+
+  function renderHubs() {
+    if (!sgData) return;
+
+    // Sort all bus stops & rail stations by real Haversine distance
+    const sortedBus = sgData.bus
+      .map(b => ({ ...b, dist: haversineMeters(userLat, userLon, b.lat, b.lon) }))
+      .sort((a, b) => a.dist - b.dist);
+
+    const sortedRail = sgData.rail
+      .map(r => ({ ...r, dist: haversineMeters(userLat, userLon, r.lat, r.lon) }))
+      .sort((a, b) => a.dist - b.dist);
+
+    const nearestBus = sortedBus[0];
+    const nearestRail = sortedRail[0];
+    const downtownHubs = sortedRail.filter(r => r.dt === 1 || sgData.meta.dt_hubs.includes(r.id));
+    const nearestDowntown = downtownHubs[0] || nearestRail;
+
+    // Auto-merge if the nearest MRT IS already a Downtown hub
+    const shouldMerge = nearestRail.id === nearestDowntown.id && nearestRail.dist <= 300;
+    const altRail = sortedRail.find(r => r.id !== nearestRail.id) || sortedRail[0];
+
+    const hubs = shouldMerge
+      ? [
+          {
+            icon: "🏛️",
+            name: `You're Nearest: ${nearestDowntown.n}`,
+            sub: `${nearestDowntown.id} · ${formatDist(nearestDowntown.dist)} · ${walkMin(nearestDowntown.dist)} min`,
+            ex: nearestDowntown.ex,
+            merged: true
+          },
+          {
+            icon: "🚌",
+            name: `${nearestBus.n} (${nearestBus.id})`,
+            sub: `${formatDist(nearestBus.dist)} · Svc ${nearestBus.svc.slice(0, 3).join(", ")}`,
+            ex: `Bus Stop ${nearestBus.id}`
+          },
+          {
+            icon: "🚆",
+            name: `Next Hub: ${altRail.n} (${altRail.id})`,
+            sub: `${formatDist(altRail.dist)} · ${altRail.ex}`,
+            ex: altRail.ex
+          }
+        ]
+      : [
+          {
+            icon: "🚌",
+            name: `${nearestBus.n} (${nearestBus.id})`,
+            sub: `${formatDist(nearestBus.dist)} · Svc ${nearestBus.svc.slice(0, 3).join(", ")}`,
+            ex: `Bus Stop ${nearestBus.id}`
+          },
+          {
+            icon: "🚆",
+            name: `${nearestRail.n} (${nearestRail.id})`,
+            sub: `${formatDist(nearestRail.dist)} · ${walkMin(nearestRail.dist)} min walk`,
+            ex: nearestRail.ex
+          },
+          {
+            icon: "🏛️",
+            name: `${nearestDowntown.n} (${nearestDowntown.id})`,
+            sub: `${formatDist(nearestDowntown.dist)} · Downtown Hub`,
+            ex: nearestDowntown.ex
+          }
+        ];
+
+    document.getElementById("hubList").innerHTML = hubs.map(h => `
+      <button class="hub-btn ${h.merged ? "merged" : ""}"
+        onclick="startRoute('${h.name.replace(/'/g, "\\'")}', '${h.ex.replace(/'/g, "\\'")}')">
+        <div>
+          <div class="hub-name">${h.icon} ${h.name}</div>
+          <div class="hub-sub">${h.sub}</div>
+        </div>
+        <div class="hub-arrow">▸</div>
+      </button>
+    `).join("");
+  }
+
+  function goToSlide(n) {
+    currentSlide = Math.max(0, Math.min(3, n));
+    slidesEl.style.transform = `translateX(-${currentSlide * 25}%)`;
+    dots.forEach((d, i) => d.classList.toggle("active", i === currentSlide));
+  }
+
+  let pointerId = null, startX = 0, moved = false;
+  screenEl.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    moved = false;
+    screenEl.setPointerCapture(pointerId);
+  });
+  screenEl.addEventListener("pointermove", e => {
+    if (pointerId === e.pointerId && Math.abs(e.clientX - startX) > 10) moved = true;
+  });
+  function finishSwipe(e) {
+    if (pointerId !== e.pointerId) return;
+    const dx = e.clientX - startX;
+    if (moved) {
+      if (dx < -35) goToSlide(currentSlide + 1);
+      else if (dx > 35) goToSlide(currentSlide - 1);
+    }
+    pointerId = null;
+  }
+  screenEl.addEventListener("pointerup", finishSwipe);
+  screenEl.addEventListener("pointercancel", finishSwipe);
+  document.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") goToSlide(currentSlide + 1);
+    if (e.key === "ArrowLeft") goToSlide(currentSlide - 1);
+  });
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById("clock").textContent = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    document.getElementById("date").textContent = now.toLocaleDateString("en-SG", { weekday: "short", day: "numeric", month: "short" });
+  }
+  updateClock();
+  setInterval(updateClock, 15000);
+
+  function setWeather(mode) {
+    const chip = document.getElementById("weatherChip");
+    chip.className = mode === "rain" ? "weather-chip rain" : "weather-chip";
+    chip.textContent = mode === "rain" ? "🌧️ 29°C · Rain in 20m" : "☀️ 31°C · Clear skies";
+    goToSlide(0);
+  }
+
+  function toggleUnderground() {
+    const isUg = document.getElementById("ugToggle").checked;
+    const pillGps = document.getElementById("pillGps");
+    const badge = document.getElementById("mrtFallbackBadge");
+    pillGps.className = isUg ? "pill warn" : "pill ok";
+    pillGps.textContent = isUg ? "NO GPS" : "GPS";
+    badge.classList.toggle("show", isUg);
+    if (isUg) { currentLeg = 2; renderLeg(); }
+  }
+
+  function toggleLowPower() {
+    const isLow = document.getElementById("lowPowerToggle").checked;
+    screenEl.classList.toggle("low-power", isLow);
+    const pill4g = document.getElementById("pill4g");
+    pill4g.className = isLow ? "pill" : "pill ok";
+    pill4g.textContent = isLow ? "ECO" : "4G";
+  }
+
+  function startRoute(name, ex) {
+    activeStop = { name, ex };
+    currentLeg = 0;
+    document.getElementById("alertStop").textContent = name;
+    document.getElementById("alertExit").textContent = ex;
+    renderLeg();
+    goToSlide(2);
+    sysLog.textContent = `ROUTE -> ${name} | ${ex}`;
+  }
+
+  function renderLeg() {
+    const leg = routeLegs[currentLeg];
+    document.getElementById("navIcon").textContent = leg.icon;
+    document.getElementById("navCue").textContent = leg.cue;
+    document.getElementById("navStreet").textContent = leg.street;
+    document.getElementById("navDist").textContent = leg.dist;
+    document.querySelectorAll("#legPills .leg-pill").forEach((p, i) => {
+      p.className = "leg-pill" + (i < currentLeg ? " done" : (i === currentLeg ? " active" : ""));
+    });
+  }
+
+  function nextLeg() {
+    if (currentLeg < routeLegs.length - 1) {
+      currentLeg++;
+      renderLeg();
+    } else {
+      triggerStage(2, "Arriving now");
+    }
+  }
+
+  function buzzDevice(pattern) {
+    watchBody.classList.remove("buzzing");
+    void watchBody.offsetWidth;
+    watchBody.classList.add("buzzing");
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  }
+
+  function triggerStage(stage, metaText) {
+    const banner = document.getElementById("alertBanner");
+    document.getElementById("alertStop").textContent = activeStop.name;
+    document.getElementById("alertExit").textContent = activeStop.ex;
+    document.getElementById("alertMeta").textContent = metaText || (stage === 1 ? "~ 1.0 km · 3 min" : "~ 300 m · 1 min");
+
+    banner.className = stage === 1 ? "alert-banner stage1" : "alert-banner stage2";
+    banner.textContent = stage === 1 ? "APPROACHING (2 STOPS)" : "NEXT STOP! GET READY";
+    buzzDevice(stage === 1 ? [200, 150, 200] : [300, 100, 300, 100, 300]);
+    goToSlide(3);
+  }
+
+  function clearAlert() {
+    clearInterval(rideTimer);
+    document.getElementById("alertBanner").className = "alert-banner";
+    document.getElementById("alertBanner").textContent = "ALERT STANDBY";
+    goToSlide(0);
+  }
+
+  function startRideSim() {
+    clearInterval(rideTimer);
+    currentLeg = 2;
+    renderLeg();
+    goToSlide(2);
+    let step = 0;
+    rideTimer = setInterval(() => {
+      step++;
+      if (step === 2) triggerStage(1, "2 stops left · ~ 1.0 km");
+      else if (step === 4) { triggerStage(2, "Next stop · Get ready"); clearInterval(rideTimer); }
+    }, 1000);
+  }
+
+  initData();
+  renderLeg();
+</script>
+</body>
+</html>
